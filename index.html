@@ -1,0 +1,2272 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sindaco Simulator 2D</title>
+    <!-- Tailwind CSS per una UI moderna -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome per icone carine -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            overflow: hidden;
+            background-color: #111827;
+            touch-action: none; /* Previene lo zoom e il trascinamento indesiderato della pagina su mobile */
+        }
+        canvas {
+            image-rendering: pixelated;
+        }
+        /* Stile barra di scorrimento personalizzata per l'editor/menu */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(31, 41, 55, 0.3);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.4);
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col items-center justify-center text-white select-none">
+
+    <!-- SCHERMATA DI SETUP INIZIALE / BENVENUTO -->
+    <div id="setup-screen" class="absolute inset-0 bg-slate-900 flex flex-col items-center justify-center p-6 z-50 transition-all duration-500">
+        <div class="bg-slate-800 p-8 rounded-2xl border-4 border-emerald-500 shadow-2xl max-w-md w-full text-center">
+            <h1 class="text-4xl font-extrabold text-emerald-400 mb-2 tracking-wide"><i class="fa-solid fa-city mr-2"></i>POLIS SIM</h1>
+            <p class="text-slate-400 text-sm mb-6">Inizia la tua carriera da sindaco in un mondo pixelato!</p>
+            
+            <div class="space-y-4 mb-6 text-left">
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Nome del Sindaco</label>
+                    <input type="text" id="setup-mayor-name" value="Sindaco Rossi" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Nome della Città</label>
+                    <input type="text" id="setup-city-name" value="Smeraldina" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                </div>
+            </div>
+
+            <!-- ANTEPRIMA AVATAR NELL'EDITOR -->
+            <div class="mb-6 bg-slate-700 p-4 rounded-xl border border-slate-600">
+                <h3 class="text-sm font-bold text-slate-300 mb-2">Editor del Sindaco</h3>
+                <div class="flex items-center justify-center gap-6">
+                    <!-- Preview Canvas -->
+                    <div class="bg-slate-800 p-3 rounded-lg border-2 border-slate-600">
+                        <canvas id="avatar-preview-canvas" width="64" height="64" class="w-16 h-16"></canvas>
+                    </div>
+                    <!-- Controls -->
+                    <div class="flex-1 space-y-2 text-xs">
+                        <div class="flex justify-between items-center">
+                            <span>Pelle:</span>
+                            <div class="flex gap-1" id="ctrl-skin"></div>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span>Capelli:</span>
+                            <div class="flex gap-1" id="ctrl-hair"></div>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span>Giacca:</span>
+                            <div class="flex gap-1" id="ctrl-jacket"></div>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span>Pantaloni:</span>
+                            <div class="flex gap-1" id="ctrl-pants"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <button id="btn-start-game" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold py-3 px-6 rounded-xl transition duration-200 shadow-lg transform hover:scale-[1.02] text-lg">
+                Fonda la Città <i class="fa-solid fa-hammer ml-1"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- REPORT DI FINE GIORNATA / MEZZANOTTE -->
+    <div id="report-screen" class="absolute inset-0 bg-black/80 flex items-center justify-center p-6 z-40 hidden transition-all duration-300">
+        <div class="bg-slate-800 border-4 border-amber-500 rounded-2xl p-8 max-w-lg w-full text-center shadow-2xl">
+            <h2 class="text-3xl font-extrabold text-amber-400 mb-1"><i class="fa-solid fa-moon mr-2"></i>Resoconto Giornaliero</h2>
+            <p id="report-date" class="text-xs text-slate-400 uppercase tracking-widest mb-6">Giorno X - Fine Turno</p>
+
+            <div class="space-y-3 text-left bg-slate-900/60 p-4 rounded-xl border border-slate-700 mb-6 text-sm">
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Tasse Abitanti (aliquota <span id="rep-tax-rate" class="text-yellow-400">15%</span>):</span>
+                    <span id="rep-taxes" class="text-green-400 font-bold">+0 $</span>
+                </div>
+                <div id="rep-ordinance-row" class="flex justify-between">
+                    <span class="text-slate-400">Bonus Ordinanze:</span>
+                    <span id="rep-ordinance" class="text-green-400 font-bold">+0 $</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Manutenzione Edifici:</span>
+                    <span id="rep-upkeep" class="text-red-400 font-bold">-0 $</span>
+                </div>
+                <div class="border-t border-slate-700 my-2"></div>
+                <div class="flex justify-between text-base font-bold">
+                    <span>Guadagno Netto:</span>
+                    <span id="rep-net" class="text-yellow-400">+0 $</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 mb-6 text-xs">
+                <div class="bg-slate-700/50 p-2 rounded">
+                    <div class="text-slate-400">Flusso Abitanti</div>
+                    <div id="rep-new-citizens" class="text-base font-bold text-white">+0</div>
+                </div>
+                <div class="bg-slate-700/50 p-2 rounded">
+                    <div class="text-slate-400">Felicità Media</div>
+                    <div id="rep-avg-hap" class="text-base font-bold text-amber-300">0%</div>
+                </div>
+                <div class="bg-slate-700/50 p-2 rounded">
+                    <div class="text-slate-400">Stato Risorse</div>
+                    <div id="rep-resources-status" class="text-base font-bold text-cyan-400">OK</div>
+                </div>
+            </div>
+
+            <button id="btn-close-report" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-3 px-8 rounded-xl transition-all duration-150 transform hover:scale-105">
+                Continua il mandato <i class="fa-solid fa-arrow-right ml-1"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- NOTIFICA A SCHERMO (custom alert sostitutivo) -->
+    <div id="toast-notification" class="absolute top-16 left-1/2 -translate-x-1/2 bg-slate-800 border-2 border-emerald-500 text-white px-4 py-2 rounded-full shadow-2xl text-xs font-semibold z-40 opacity-0 pointer-events-none transition-all duration-300">
+        Benvenuto in città!
+    </div>
+
+    <!-- DIALOGO MUNICIPIO (INTERAZIONE) -->
+    <div id="interaction-modal" class="absolute inset-0 bg-black/60 flex items-center justify-center p-6 z-30 hidden">
+        <div id="modal-content" class="bg-slate-800 border-2 border-slate-700 rounded-xl p-6 max-w-md w-full relative">
+            <button onclick="closeModal()" class="absolute top-3 right-3 text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            <div id="modal-inner">
+                <!-- Verrà popolato dinamicamente via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- UI DEL GIOCO (SOPRA IL CANVAS - RIMICCIOLITA) -->
+    <div id="game-ui" class="absolute inset-x-0 top-0 p-2.5 flex justify-between items-start pointer-events-none z-20">
+        <!-- Dashboard di sinistra (Statistiche, Nome, Cassa - Rimpicciolita) -->
+        <div class="flex flex-col gap-1 pointer-events-auto bg-slate-900/90 border border-slate-700 p-2 rounded-lg shadow-xl w-40 text-[10px]">
+            <div class="flex items-center gap-1.5">
+                <div class="w-7 h-7 bg-slate-800 rounded border border-slate-600 overflow-hidden flex items-center justify-center">
+                    <canvas id="ui-avatar-canvas" width="64" height="64" class="w-5 h-5"></canvas>
+                </div>
+                <div class="min-w-0">
+                    <h2 id="ui-city-name" class="font-extrabold text-[10px] text-emerald-400 uppercase tracking-wider truncate leading-tight">Città</h2>
+                    <p id="ui-mayor-name" class="text-[8px] text-slate-400 truncate leading-none">Sindaco Rossi</p>
+                </div>
+            </div>
+
+            <div class="h-px bg-slate-700 my-0.5"></div>
+
+            <div class="grid grid-cols-2 gap-1 text-[9px]">
+                <div class="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded min-w-0">
+                    <i class="fa-solid fa-coins text-yellow-400 text-[8px] pl-0.5"></i>
+                    <div class="min-w-0 leading-tight">
+                        <div class="text-[7px] text-slate-400 leading-none">Cassa</div>
+                        <div id="ui-money" class="font-bold text-yellow-300 text-[8px] truncate">1,000 $</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded min-w-0">
+                    <i class="fa-solid fa-users text-cyan-400 text-[8px] pl-0.5"></i>
+                    <div class="min-w-0 leading-tight">
+                        <div class="text-[7px] text-slate-400 leading-none">Abitanti</div>
+                        <div id="ui-citizens" class="font-bold text-cyan-300 text-[8px] truncate">0</div>
+                    </div>
+                </div>
+                <!-- RIPRISTINATI GLI IDENTIFICATIVI ui-power E ui-water CORRETTI -->
+                <div class="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded min-w-0">
+                    <i class="fa-solid fa-bolt text-amber-400 text-[8px] pl-0.5"></i>
+                    <div class="min-w-0 leading-tight">
+                        <div class="text-[7px] text-slate-400 leading-none">Energia</div>
+                        <div id="ui-power" class="font-bold text-amber-300 text-[8px] truncate">0/0 MW</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded min-w-0">
+                    <i class="fa-solid fa-droplet text-blue-400 text-[8px] pl-0.5"></i>
+                    <div class="min-w-0 leading-tight">
+                        <div class="text-[7px] text-slate-400 leading-none">Acqua</div>
+                        <div id="ui-water" class="font-bold text-blue-300 text-[8px] truncate">0/0 kL</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Indicatori addizionali: felicità, ora -->
+            <div class="space-y-0.5 text-[9px] mt-0.5 leading-none">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-400 text-[8px]">Felicità:</span>
+                    <div class="flex items-center gap-1">
+                        <div class="w-10 bg-slate-700 h-1 rounded-full overflow-hidden">
+                            <div id="ui-happiness-bar" class="bg-green-500 h-full w-[80%]"></div>
+                        </div>
+                        <span id="ui-happiness" class="font-bold">80%</span>
+                    </div>
+                </div>
+                <div class="flex justify-between items-center text-slate-300 text-[8px] pt-0.5">
+                    <span>Ora: <strong id="ui-clock" class="text-white font-mono text-[9px]">08:00</strong></span>
+                    <span id="ui-day" class="text-amber-400 font-bold">G1</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Indicazioni in alto al centro (Rimpicciolite) -->
+        <div id="context-tutorial" class="bg-slate-900/80 border border-slate-700 px-2.5 py-1 rounded text-[9px] max-w-xs text-center leading-tight">
+            Usa <kbd class="px-1 py-0.5 bg-slate-700 rounded text-[8px]">W, A, S, D</kbd> o <kbd class="px-1 py-0.5 bg-slate-700 rounded text-[8px]">Frecce</kbd> per camminare.
+            <div class="text-emerald-400 font-bold mt-0.5">Cammina sopra il Municipio per entrare!</div>
+            <div class="text-yellow-400 text-[8px] mt-0.5 font-semibold flex flex-col gap-0.5 justify-center leading-tight">
+                <span>📬 Spazio vicino alle case con busta per le tasse!</span>
+                <span class="text-cyan-300">📣 Spazio sui tombini rotti (💧) o negozi (🍕, 🛒) per gestirli!</span>
+            </div>
+        </div>
+
+        <!-- Dashboard di Destra (Comandi di Azione - Rimpicciolita) -->
+        <div class="flex flex-col gap-1 pointer-events-auto bg-slate-900/90 border border-slate-700 p-2 rounded-lg shadow-xl w-48 max-h-[85vh] overflow-y-auto">
+            <h3 class="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5"><i class="fa-solid fa-wrench mr-1"></i> Strumenti</h3>
+            
+            <div class="grid grid-cols-3 gap-0.5 mb-1">
+                <button id="tool-view" class="tool-btn bg-emerald-600 hover:bg-emerald-700 text-white p-1 rounded flex flex-col items-center justify-center gap-0.5 text-[9px] border border-transparent font-semibold">
+                    <i class="fa-solid fa-eye text-xs"></i>
+                    <span>Esplora</span>
+                </button>
+                <button id="tool-move" class="tool-btn bg-slate-800 hover:bg-slate-700 text-slate-300 p-1 rounded flex flex-col items-center justify-center gap-0.5 text-[9px] border border-transparent font-semibold">
+                    <i class="fa-solid fa-arrows-up-down-left-right text-xs"></i>
+                    <span>Sposta</span>
+                </button>
+                <button id="tool-delete" class="tool-btn bg-slate-800 hover:bg-slate-700 text-slate-300 p-1 rounded flex flex-col items-center justify-center gap-0.5 text-[9px] border border-transparent font-semibold">
+                    <i class="fa-solid fa-trash text-xs text-red-400"></i>
+                    <span>Demolisci</span>
+                </button>
+            </div>
+
+            <h3 class="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5"><i class="fa-solid fa-house mr-1"></i> Costruisci</h3>
+            <div class="space-y-1" id="build-menu">
+                <!-- Generato via JS -->
+            </div>
+            
+            <div class="h-px bg-slate-700 my-1"></div>
+            
+            <!-- Tasto per attivazione/disattivazione controlli touch mobile manuale -->
+            <button onclick="toggleTouchControlsOverride()" class="w-full bg-slate-800/80 hover:bg-slate-700 border border-slate-600 text-slate-300 text-[8px] py-1 rounded transition mb-0.5">
+                <i class="fa-solid fa-mobile-screen mr-1"></i> Comandi Touch ON/OFF
+            </button>
+            
+            <button onclick="resetGame()" class="w-full bg-red-950/40 hover:bg-red-950 border border-red-700/50 text-red-400 text-[8px] py-1 rounded transition">
+                <i class="fa-solid fa-rotate-left mr-1"></i> Reset Totale
+            </button>
+        </div>
+    </div>
+
+    <!-- CONTROLLI MOBILE (Touch-Screen) - Rimangono grandi ed estremamente ergonomici -->
+    <div id="mobile-controls" class="absolute bottom-6 inset-x-0 flex justify-between px-6 pointer-events-none z-30 hidden">
+        <!-- D-PAD Sinistro per il movimento -->
+        <div class="flex flex-col items-center pointer-events-auto">
+            <div class="grid grid-cols-3 gap-1 bg-slate-900/80 p-2 rounded-2xl border-2 border-slate-700 shadow-2xl">
+                <div></div>
+                <button id="mbtn-up" class="w-12 h-12 bg-slate-800 active:bg-emerald-600 rounded-lg flex items-center justify-center text-xl text-white transition"><i class="fa-solid fa-chevron-up"></i></button>
+                <div></div>
+                <button id="mbtn-left" class="w-12 h-12 bg-slate-800 active:bg-emerald-600 rounded-lg flex items-center justify-center text-xl text-white transition"><i class="fa-solid fa-chevron-left"></i></button>
+                <div class="w-12 h-12 flex items-center justify-center text-[10px] text-slate-500 font-bold uppercase">Move</div>
+                <button id="mbtn-right" class="w-12 h-12 bg-slate-800 active:bg-emerald-600 rounded-lg flex items-center justify-center text-xl text-white transition"><i class="fa-solid fa-chevron-right"></i></button>
+                <div></div>
+                <button id="mbtn-down" class="w-12 h-12 bg-slate-800 active:bg-emerald-600 rounded-lg flex items-center justify-center text-xl text-white transition"><i class="fa-solid fa-chevron-down"></i></button>
+                <div></div>
+            </div>
+        </div>
+        <!-- Tasto Spazio Destro (Azione) -->
+        <div class="flex items-end pointer-events-auto">
+            <button id="mbtn-space" class="w-20 h-20 bg-emerald-500 active:bg-emerald-600 hover:scale-95 text-slate-950 font-black rounded-full flex flex-col items-center justify-center shadow-2xl border-4 border-emerald-400 transition-all">
+                <i class="fa-solid fa-hand-pointer text-2xl mb-1"></i>
+                <span class="text-[10px] tracking-wider font-extrabold uppercase">Azione</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- CANVAS DEL GIOCO -->
+    <div class="w-full h-full relative">
+        <canvas id="gameCanvas" class="w-full h-full block"></canvas>
+        <!-- Overlay del Giorno/Notte (colore dinamico) -->
+        <div id="daynight-overlay" class="absolute inset-0 pointer-events-none transition-all duration-1000 mix-blend-multiply bg-amber-500/0"></div>
+    </div>
+
+    <!-- SCRIPTS DI LOGICA E RENDER -->
+    <script>
+        // GLOBALS & LOCAL STORAGE
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-sindaco-sim';
+        
+        // Elementi DOM
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const overlay = document.getElementById('daynight-overlay');
+        
+        // Configurazione Strutture Edili
+        const STRUCTURE_TYPES = {
+            house: {
+                id: 'house',
+                name: 'Casa Residenziale',
+                cost: 150,
+                upkeep: 5,
+                powerNeeded: 2,
+                waterNeeded: 1,
+                citizensCap: 4,
+                color: '#e5e7eb',
+                roofColor: '#ef4444',
+                desc: 'Ospita fino a 4 cittadini.',
+                icon: 'fa-house'
+            },
+            school: {
+                id: 'school',
+                name: 'Scuola Pubblica',
+                cost: 400,
+                upkeep: 20,
+                powerNeeded: 5,
+                waterNeeded: 3,
+                citizensCap: 0,
+                happinessBonus: 10,
+                color: '#fef08a',
+                roofColor: '#d97706',
+                desc: 'Aumenta notevolmente la felicità.',
+                icon: 'fa-school'
+            },
+            barber: {
+                id: 'barber',
+                name: 'Salone Barbiere',
+                cost: 250,
+                upkeep: 10,
+                powerNeeded: 3,
+                waterNeeded: 2,
+                citizensCap: 0,
+                happinessBonus: 5,
+                color: '#93c5fd',
+                roofColor: '#1d4ed8',
+                desc: 'I cittadini adorano un bel taglio di capelli.',
+                icon: 'fa-scissors'
+            },
+            shop: {
+                id: 'shop',
+                name: 'Negozio Alimentari',
+                cost: 300,
+                upkeep: 12,
+                powerNeeded: 4,
+                waterNeeded: 2,
+                citizensCap: 0,
+                happinessBonus: 8,
+                color: '#a7f3d0',
+                roofColor: '#059669',
+                desc: 'Genera piccoli guadagni extra.',
+                icon: 'fa-store'
+            },
+            park: {
+                id: 'park',
+                name: 'Parco Pubblico',
+                cost: 100,
+                upkeep: 2,
+                powerNeeded: 0,
+                waterNeeded: 1,
+                citizensCap: 0,
+                happinessBonus: 12,
+                color: '#86efac',
+                roofColor: '#22c55e',
+                desc: 'Basso costo, alta felicità, zero elettricità.',
+                icon: 'fa-tree'
+            },
+            powerplant: {
+                id: 'powerplant',
+                name: 'Centrale Solare',
+                cost: 500,
+                upkeep: 15,
+                powerNeeded: 0,
+                waterNeeded: 0,
+                powerGen: 25,
+                citizensCap: 0,
+                color: '#cbd5e1',
+                roofColor: '#f59e0b',
+                desc: 'Produce +25 MW di Energia.',
+                icon: 'fa-bolt'
+            },
+            waterpump: {
+                id: 'waterpump',
+                name: 'Pompa dell\'Acqua',
+                cost: 450,
+                upkeep: 12,
+                powerNeeded: 4,
+                waterNeeded: 0,
+                waterGen: 20,
+                citizensCap: 0,
+                color: '#bae6fd',
+                roofColor: '#0284c7',
+                desc: 'Pompa +20 kL di acqua pulita.',
+                icon: 'fa-droplet'
+            }
+        };
+
+        // OPZIONI COLORI PERSONALIZZAZIONE AVATAR (RIPRISTINATO)
+        const AVATAR_OPTIONS = {
+            skin: ['#fbcfe8', '#fed7aa', '#fde047', '#ca8a04', '#78350f', '#451a03'],
+            hair: ['#f59e0b', '#dc2626', '#1e293b', '#6b7280', '#e2e8f0', '#7c2d12'],
+            jacket: ['#10b981', '#3b82f6', '#ef4444', '#8b5cf6', '#ec4899', '#111827'],
+            pants: ['#1e3a8a', '#1e293b', '#b91c1c', '#065f46', '#4b5563', '#4338ca']
+        };
+
+        // STATO DI GIOCO PRINCIPALE (Default)
+        let gameState = {
+            mayorName: "Sindaco Rossi",
+            cityName: "Smeraldina",
+            money: 1200,
+            citizens: 0,       
+            maxCitizens: 0,    
+            taxRate: 15,       
+            happiness: 85,
+            powerGen: 0,
+            powerNeeded: 0,
+            waterGen: 0,
+            waterNeeded: 0,
+            timeOfDay: 480, 
+            dayCount: 1,
+            avatar: {
+                skin: '#fbcfe8',    
+                hair: '#f59e0b',    
+                jacket: '#10b981',  
+                pants: '#1e3a8a'    
+            },
+            buildings: [
+                {
+                    id: 'municipio_main',
+                    type: 'townhall',
+                    name: 'Municipio',
+                    gridX: 12,
+                    gridY: 12,
+                    width: 3,
+                    height: 3,
+                    color: '#475569',
+                    roofColor: '#1e293b'
+                }
+            ],
+            salaryClaimedToday: false,
+            ordinances: {
+                ecoSunday: false, 
+                techSubsidy: false, 
+                recycling: false 
+            },
+            currentTool: 'view', 
+            playerPos: { x: 13.5, y: 14.5 }, 
+            currentMap: 'city',
+            activities: [] // Attività ed emergenze dinamiche sulla mappa
+        };
+
+        // Entità Dinamiche
+        let citizensList = [];
+        let floatingTexts = []; 
+        let activitySpawnTimer = 15; // Timer per far comparire eventi (ogni 35-50 secondi)
+
+        // Dimensione del mondo (Griglia)
+        const GRID_SIZE = 32; 
+        const MAP_COLS = 30;
+        const MAP_ROWS = 30;
+
+        // Stato tastiera e stato report
+        const keys = {};
+        let isReportOpen = false; 
+
+        // Salvataggio temporaneo per lo spostamento degli edifici
+        let selectedBuildingToMove = null;
+
+        // Caricamento iniziale
+        function loadGame() {
+            const saved = localStorage.getItem(appId + '_save');
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    gameState = { ...gameState, ...parsed };
+                    
+                    if (!gameState.buildings.some(b => b.type === 'townhall')) {
+                        gameState.buildings.push({
+                            id: 'municipio_main',
+                            type: 'townhall',
+                            name: 'Municipio',
+                            gridX: 12,
+                            gridY: 12,
+                            width: 3,
+                            height: 3,
+                            color: '#475569',
+                            roofColor: '#1e293b'
+                        });
+                    }
+                    
+                    if (!gameState.activities) {
+                        gameState.activities = [];
+                    }
+
+                    document.getElementById('report-screen').classList.add('hidden');
+                    isReportOpen = false;
+
+                    document.getElementById('setup-screen').classList.add('hidden');
+                    updateUI();
+                    initializeCitizens();
+                } catch(e) {
+                    console.error("Errore di caricamento, ripristino default", e);
+                }
+            } else {
+                setupEditorUI();
+            }
+        }
+
+        function saveGame() {
+            localStorage.setItem(appId + '_save', JSON.stringify(gameState));
+        }
+
+        function resetGame() {
+            if (confirm("Sei sicuro di voler radere al suolo la città? Ricomincerai da capo.")) {
+                localStorage.removeItem(appId + '_save');
+                window.location.reload();
+            }
+        }
+
+        // MOSTRA NOTIFICHE INTERNE
+        function showToast(message) {
+            const toast = document.getElementById('toast-notification');
+            toast.textContent = message;
+            toast.classList.remove('opacity-0');
+            toast.classList.add('opacity-100');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0');
+            }, 3000);
+        }
+
+        // GENERAZIONE AVATAR EDITOR NELLO SCHERMATA SETUP
+        function setupEditorUI() {
+            const drawPreview = () => {
+                const c = document.getElementById('avatar-preview-canvas');
+                const pCtx = c.getContext('2d');
+                pCtx.clearRect(0, 0, 64, 64);
+                drawAvatarSprite(pCtx, 32, 32, 4, gameState.avatar, 'down');
+            };
+
+            const createOptions = (category, containerId) => {
+                const container = document.getElementById(containerId);
+                container.innerHTML = '';
+                AVATAR_OPTIONS[category].forEach(color => {
+                    const btn = document.createElement('button');
+                    btn.style.backgroundColor = color;
+                    btn.className = `w-4 h-4 rounded-full border border-slate-400 ${gameState.avatar[category] === color ? 'ring-2 ring-white scale-125' : ''}`;
+                    btn.onclick = () => {
+                        gameState.avatar[category] = color;
+                        Array.from(container.children).forEach(c => c.classList.remove('ring-2', 'ring-white', 'scale-125'));
+                        btn.classList.add('ring-2', 'ring-white', 'scale-125');
+                        drawPreview();
+                    };
+                    container.appendChild(btn);
+                });
+            };
+
+            createOptions('skin', 'ctrl-skin');
+            createOptions('hair', 'ctrl-hair');
+            createOptions('jacket', 'ctrl-jacket');
+            createOptions('pants', 'ctrl-pants');
+            
+            drawPreview();
+        }
+
+        // DISEGNA UN AVATAR SU UN CANVAS QUALSIASI
+        function drawAvatarSprite(context, x, y, scale, avatar, dir = 'down') {
+            context.save();
+            context.translate(x, y);
+            context.scale(scale, scale);
+
+            if (dir === 'up') {
+                context.fillStyle = avatar.hair;
+                context.fillRect(-3, -7, 6, 4);
+            }
+
+            context.fillStyle = avatar.skin;
+            context.fillRect(-2, -5, 4, 4);
+
+            context.fillStyle = avatar.hair;
+            context.fillRect(-3, -7, 6, 2);
+            if (dir === 'down' || dir === 'left' || dir === 'right') {
+                context.fillRect(-3, -5, 1, 2);
+                context.fillRect(2, -5, 1, 2);
+            }
+
+            context.fillStyle = '#000000';
+            if (dir === 'down') {
+                context.fillRect(-1, -4, 1, 1);
+                context.fillRect(1, -4, 1, 1);
+            } else if (dir === 'left') {
+                context.fillRect(-2, -4, 1, 1);
+            } else if (dir === 'right') {
+                context.fillRect(1, -4, 1, 1);
+            }
+
+            context.fillStyle = avatar.jacket;
+            context.fillRect(-3, -1, 6, 4);
+
+            context.fillStyle = avatar.pants;
+            context.fillRect(-2, 3, 2, 2);
+            context.fillRect(0, 3, 2, 2);
+
+            context.fillStyle = '#1e293b';
+            context.fillRect(-2, 5, 2, 1);
+            context.fillRect(0, 5, 2, 1);
+
+            context.restore();
+        }
+
+        // AVVIO DEL GIOCO DAL SETUP SCREEN
+        document.getElementById('btn-start-game').onclick = () => {
+            const mayorInput = document.getElementById('setup-mayor-name').value.trim();
+            const cityInput = document.getElementById('setup-city-name').value.trim();
+            if (mayorInput) gameState.mayorName = mayorInput;
+            if (cityInput) gameState.cityName = cityInput;
+
+            document.getElementById('setup-screen').classList.add('hidden');
+            
+            saveGame();
+            updateUI();
+            initializeCitizens();
+            showToast("Benvenuto a " + gameState.cityName + ", Sindaco " + gameState.mayorName + "!");
+        };
+
+        // INIZIALIZZAZIONE E INTEGRAZIONE DEGLI ABITANTI SULLA MAPPA
+        function initializeCitizens() {
+            let totalCap = 0;
+            gameState.buildings.forEach(b => {
+                const info = STRUCTURE_TYPES[b.type];
+                if (info && info.citizensCap) {
+                    totalCap += info.citizensCap;
+                }
+            });
+            
+            gameState.maxCitizens = totalCap;
+            
+            if (gameState.citizens === 0 && totalCap > 0) {
+                gameState.citizens = Math.floor(totalCap * 0.6);
+            } else if (gameState.citizens > totalCap) {
+                gameState.citizens = totalCap;
+            }
+
+            citizensList = [];
+            const numCitizensToSpawn = Math.min(gameState.citizens, 15); 
+            for (let i = 0; i < numCitizensToSpawn; i++) {
+                const houses = gameState.buildings.filter(b => b.type === 'house');
+                let startX = 5, startY = 5;
+                let homeId = null;
+                if (houses.length > 0) {
+                    const h = houses[Math.floor(Math.random() * houses.length)];
+                    // SPAWNA DIRETTAMENTE FUORI DALLA CASA PER EVITARE CHE SCONTRINO CONTRO IL MURO INTERNO!
+                    startX = h.gridX + h.width / 2;
+                    startY = h.gridY + h.height + 0.5;
+                    homeId = h.id;
+                }
+                citizensList.push({
+                    x: startX,
+                    y: startY,
+                    targetX: startX,
+                    targetY: startY,
+                    speed: 1.2 + Math.random() * 0.6, // Velocità espressa in celle/secondo per un movimento visibile
+                    homeId: homeId,
+                    activity: 'idle',
+                    insideBuildingId: null,
+                    timer: Math.random() * 3, // Decidono il primo spostamento quasi subito (entro 3s)
+                    avatar: {
+                        skin: AVATAR_OPTIONS.skin[Math.floor(Math.random() * AVATAR_OPTIONS.skin.length)],
+                        hair: AVATAR_OPTIONS.hair[Math.floor(Math.random() * AVATAR_OPTIONS.hair.length)],
+                        jacket: AVATAR_OPTIONS.jacket[Math.floor(Math.random() * AVATAR_OPTIONS.jacket.length)],
+                        pants: AVATAR_OPTIONS.pants[Math.floor(Math.random() * AVATAR_OPTIONS.pants.length)]
+                    }
+                });
+            }
+        }
+
+        // AGGIORNA INTERFACCIA UTENTE (STATISTICHE)
+        function updateUI() {
+            document.getElementById('ui-city-name').textContent = gameState.cityName;
+            document.getElementById('ui-mayor-name').textContent = "Sindaco " + gameState.mayorName;
+            document.getElementById('ui-money').textContent = Math.floor(gameState.money) + " $";
+            document.getElementById('ui-citizens').textContent = `${gameState.citizens} / ${gameState.maxCitizens}`;
+            document.getElementById('ui-day').textContent = "G" + gameState.dayCount;
+
+            let totPowerGen = 0;
+            let totPowerNeeded = 0;
+            let totWaterGen = 0;
+            let totWaterNeeded = 0;
+            let totalHapBonus = 0;
+            let totalEvaluatedBuildings = 0;
+
+            gameState.buildings.forEach(b => {
+                const info = STRUCTURE_TYPES[b.type];
+                if (info) {
+                    if (info.powerGen) totPowerGen += info.powerGen;
+                    if (info.powerNeeded) totPowerNeeded += info.powerNeeded;
+                    if (info.waterGen) totWaterGen += info.waterGen;
+                    if (info.waterNeeded) totWaterNeeded += info.waterNeeded;
+                    if (info.happinessBonus) {
+                        totalHapBonus += info.happinessBonus;
+                        totalEvaluatedBuildings++;
+                    }
+                }
+            });
+
+            // Considera l'impatto dei tombini rotti sul consumo d'acqua (emergenze attive)
+            let brokenManholesCount = 0;
+            if (gameState.activities) {
+                gameState.activities.forEach(act => {
+                    if (act.type === 'broken_manhole') brokenManholesCount++;
+                });
+            }
+            totWaterNeeded += brokenManholesCount * 5; 
+
+            if (gameState.ordinances.techSubsidy) {
+                totPowerGen = Math.floor(totPowerGen * 1.25);
+                totPowerNeeded = Math.floor(totPowerNeeded * 1.1);
+            }
+            if (gameState.ordinances.ecoSunday) {
+                totPowerNeeded = Math.floor(totPowerNeeded * 0.8);
+                totWaterNeeded = Math.floor(totWaterNeeded * 0.9);
+            }
+            if (gameState.ordinances.recycling) {
+                totWaterNeeded = Math.floor(totWaterNeeded * 0.75);
+            }
+
+            gameState.powerGen = totPowerGen;
+            gameState.powerNeeded = totPowerNeeded;
+            gameState.waterGen = totWaterGen;
+            gameState.waterNeeded = totWaterNeeded;
+
+            // Calcolo base Felicità
+            let hap = 80;
+            if (totPowerNeeded > totPowerGen) {
+                const missingRatio = (totPowerNeeded - totPowerGen) / totPowerNeeded;
+                hap -= Math.floor(missingRatio * 40);
+            }
+            if (totWaterNeeded > totWaterGen) {
+                const missingRatio = (totWaterNeeded - totWaterGen) / totWaterNeeded;
+                hap -= Math.floor(missingRatio * 40);
+            }
+
+            if (totalEvaluatedBuildings > 0) {
+                hap += Math.min(25, Math.floor(totalHapBonus / 2));
+            }
+
+            if (gameState.ordinances.ecoSunday) hap -= 5;
+            if (gameState.ordinances.techSubsidy) hap += 8;
+
+            // IMPATTO TASSE SULLA FELICITA'
+            if (gameState.taxRate < 15) {
+                const bonus = (15 - gameState.taxRate) * 1.5;
+                hap += bonus;
+            } else if (gameState.taxRate > 15) {
+                const penalty = (gameState.taxRate - 15) * 2.0;
+                hap -= penalty;
+            }
+
+            gameState.happiness = Math.max(10, Math.min(100, Math.floor(hap)));
+
+            document.getElementById('ui-power').textContent = `${totPowerNeeded}/${totPowerGen} MW`;
+            document.getElementById('ui-water').textContent = `${totWaterNeeded}/${totWaterGen} kL`;
+            
+            const hapBar = document.getElementById('ui-happiness-bar');
+            const hapText = document.getElementById('ui-happiness');
+            hapBar.style.width = gameState.happiness + "%";
+            hapText.textContent = gameState.happiness + "%";
+
+            if (gameState.happiness > 70) {
+                hapBar.className = "bg-green-500 h-full";
+            } else if (gameState.happiness > 40) {
+                hapBar.className = "bg-yellow-500 h-full";
+            } else {
+                hapBar.className = "bg-red-500 h-full";
+            }
+
+            const h = Math.floor(gameState.timeOfDay / 60);
+            const m = Math.floor(gameState.timeOfDay % 60);
+            document.getElementById('ui-clock').textContent = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+
+            const uiAvCanvas = document.getElementById('ui-avatar-canvas');
+            const uCtx = uiAvCanvas.getContext('2d');
+            uCtx.clearRect(0, 0, 64, 64);
+            drawAvatarSprite(uCtx, 32, 32, 3.5, gameState.avatar, 'down');
+        }
+
+        // GENERAZIONE MENU COSTRUZIONI NELL'UI (COMPATTA)
+        function createBuildMenu() {
+            const menu = document.getElementById('build-menu');
+            menu.innerHTML = '';
+            
+            Object.values(STRUCTURE_TYPES).forEach(type => {
+                const btn = document.createElement('button');
+                btn.id = `build-${type.id}`;
+                btn.className = "build-btn w-full bg-slate-800 hover:bg-slate-700 p-1 rounded flex items-center justify-between text-left text-[9px] transition border border-transparent";
+                
+                let details = `
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="w-5 h-5 bg-slate-700 rounded flex items-center justify-center text-emerald-400 text-[10px] shrink-0">
+                            <i class="fa-solid ${type.icon}"></i>
+                        </span>
+                        <div class="min-w-0">
+                            <div class="font-bold text-white text-[9px] truncate leading-tight">${type.name}</div>
+                            <div class="text-[7px] text-slate-400 truncate leading-none">${type.desc}</div>
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0 pl-1">
+                        <span class="font-bold text-yellow-400 text-[9px]">${type.cost}$</span>
+                    </div>
+                `;
+                btn.innerHTML = details;
+                
+                btn.onclick = () => {
+                    selectTool(`build_${type.id}`);
+                };
+                menu.appendChild(btn);
+            });
+        }
+
+        // GESTIONE SELEZIONE STRUMENTI (ESPLORA, SPOSTA, DEMOLISCI, COSTRUISCI)
+        function selectTool(tool) {
+            gameState.currentTool = tool;
+            
+            document.querySelectorAll('.tool-btn').forEach(b => {
+                b.classList.remove('bg-emerald-600', 'text-white');
+                b.classList.add('bg-slate-800', 'text-slate-300');
+            });
+            document.querySelectorAll('.build-btn').forEach(b => {
+                b.classList.remove('border-emerald-500', 'bg-slate-700');
+            });
+
+            if (tool === 'view') {
+                document.getElementById('tool-view').classList.add('bg-emerald-600', 'text-white');
+                document.getElementById('tool-view').classList.remove('bg-slate-800', 'text-slate-300');
+            } else if (tool === 'move') {
+                document.getElementById('tool-move').classList.add('bg-emerald-600', 'text-white');
+                document.getElementById('tool-move').classList.remove('bg-slate-800', 'text-slate-300');
+            } else if (tool === 'delete') {
+                document.getElementById('tool-delete').classList.add('bg-emerald-600', 'text-white');
+                document.getElementById('tool-delete').classList.remove('bg-slate-800', 'text-slate-300');
+            } else if (tool.startsWith('build_')) {
+                const bId = tool.replace('build_', '');
+                const btn = document.getElementById(`build-${bId}`);
+                if (btn) {
+                    btn.classList.add('border-emerald-500', 'bg-slate-700');
+                }
+            }
+            
+            if (tool !== 'move') {
+                selectedBuildingToMove = null;
+            }
+        }
+
+        document.getElementById('tool-view').onclick = () => selectTool('view');
+        document.getElementById('tool-move').onclick = () => selectTool('move');
+        document.getElementById('tool-delete').onclick = () => selectTool('delete');
+
+        // GESTIONE DEI TASTI PREMUTI (SIA WASD CHE FRECCE)
+        window.addEventListener('keydown', e => {
+            const key = e.key.toLowerCase();
+            keys[key] = true;
+
+            if (e.key === ' ' || e.code === 'Space') {
+                e.preventDefault();
+                if (gameState.currentMap === 'townhall') {
+                    checkTownhallInteractions();
+                } else {
+                    // Controlla prima se siamo vicini a un'attività/tombino sulla mappa, altrimenti riscuoti tasse
+                    const nearActivity = gameState.activities.find(act => {
+                        const dist = Math.hypot(gameState.playerPos.x - (act.gridX + 0.5), gameState.playerPos.y - (act.gridY + 0.5));
+                        return dist < 1.5;
+                    });
+                    
+                    if (nearActivity) {
+                        triggerActivityInteraction(nearActivity);
+                    } else {
+                        collectNearbyCoins();
+                    }
+                }
+            }
+        });
+
+        window.addEventListener('keyup', e => {
+            const key = e.key.toLowerCase();
+            keys[key] = false;
+        });
+
+        // --- SISTEMA DI RILEVAMENTO CONTROLLI MOBILE (TOUCH-SCREEN) ---
+        function initDeviceControls() {
+            const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+            const mobileControls = document.getElementById('mobile-controls');
+            
+            // Rileva se non c'è una tastiera (quindi è un dispositivo mobile/touch puro)
+            if (isTouchDevice) {
+                mobileControls.classList.remove('hidden');
+            } else {
+                mobileControls.classList.add('hidden');
+            }
+
+            // Funzione comoda per mappare i pulsanti touch simulando la pressione dei tasti
+            const setupTouchKey = (elementId, keyToSimulate) => {
+                const element = document.getElementById(elementId);
+                if (!element) return;
+
+                const startHandler = (e) => {
+                    e.preventDefault();
+                    keys[keyToSimulate] = true;
+                };
+
+                const endHandler = (e) => {
+                    e.preventDefault();
+                    keys[keyToSimulate] = false;
+                };
+
+                element.addEventListener('touchstart', startHandler, { passive: false });
+                element.addEventListener('touchend', endHandler, { passive: false });
+                element.addEventListener('touchcancel', endHandler, { passive: false });
+
+                // Supporto per il click del mouse (utile durante il testing)
+                element.addEventListener('mousedown', () => { keys[keyToSimulate] = true; });
+                element.addEventListener('mouseup', () => { keys[keyToSimulate] = false; });
+                element.addEventListener('mouseleave', () => { keys[keyToSimulate] = false; });
+            };
+
+            // Mappatura delle quattro direzioni del D-Pad
+            setupTouchKey('mbtn-up', 'w');
+            setupTouchKey('mbtn-down', 's');
+            setupTouchKey('mbtn-left', 'a');
+            setupTouchKey('mbtn-right', 'd');
+
+            // Mappatura tasto Spazio per Azione
+            const spaceBtn = document.getElementById('mbtn-space');
+            if (spaceBtn) {
+                const triggerAction = (e) => {
+                    e.preventDefault();
+                    if (gameState.currentMap === 'townhall') {
+                        checkTownhallInteractions();
+                    } else {
+                        const nearActivity = gameState.activities.find(act => {
+                            const dist = Math.hypot(gameState.playerPos.x - (act.gridX + 0.5), gameState.playerPos.y - (act.gridY + 0.5));
+                            return dist < 1.5;
+                        });
+                        
+                        if (nearActivity) {
+                            triggerActivityInteraction(nearActivity);
+                        } else {
+                            collectNearbyCoins();
+                        }
+                    }
+                };
+                spaceBtn.addEventListener('touchstart', triggerAction, { passive: false });
+                spaceBtn.addEventListener('click', (e) => {
+                    // Evita doppi trigger se è stato già catturato il touchstart
+                    if (e.pointerType === 'touch' || e.detail === 0) return;
+                    triggerAction(e);
+                });
+            }
+        }
+
+        // Funzione manuale attivabile dal pannello strumenti di destra
+        window.toggleTouchControlsOverride = function() {
+            const mobileControls = document.getElementById('mobile-controls');
+            if (mobileControls.classList.contains('hidden')) {
+                mobileControls.classList.remove('hidden');
+                showToast("Comandi Touch mostrati sullo schermo!");
+            } else {
+                mobileControls.classList.add('hidden');
+                showToast("Comandi Touch nascosti!");
+            }
+        };
+
+        // FUNZIONE PER CREARE UN TESTO FLUTTUANTE
+        function createFloatingText(x, y, text) {
+            floatingTexts.push({
+                x: x,
+                y: y,
+                text: text,
+                alpha: 1.0,
+                life: 1.2
+            });
+        }
+
+        // AGGIORNA E DISEGNA I TESTI FLUTTUANTI
+        function updateAndDrawFloatingTexts(dt) {
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 25 * dt; 
+                ft.life -= dt;
+                ft.alpha = Math.max(0, ft.life);
+                
+                ctx.save();
+                ctx.globalAlpha = ft.alpha;
+                ctx.fillStyle = '#facc15'; 
+                ctx.font = 'bold 11px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+
+                if (ft.life <= 0) {
+                    floatingTexts.splice(i, 1);
+                }
+            }
+        }
+
+        // AGGIORNA I TIMER PER LA DISPONIBILITA' DELLE TASSE DA RISCUOTERE
+        function updateCoinTimers(dt) {
+            gameState.buildings.forEach(b => {
+                if (b.type === 'house') {
+                    if (b.coinTimer === undefined) {
+                        b.coinTimer = 15 + Math.random() * 25; 
+                        b.coinAvailable = false;
+                    }
+
+                    if (!b.coinAvailable) {
+                        b.coinTimer -= dt;
+                        if (b.coinTimer <= 0) {
+                            b.coinAvailable = true;
+                        }
+                    }
+                }
+            });
+        }
+
+        // GESTIONE DELLE ATTIVITÀ E SPAGLI IDRICI (EMERGENZE)
+        function updateActivities(dt) {
+            activitySpawnTimer -= dt;
+            if (activitySpawnTimer <= 0) {
+                activitySpawnTimer = 35 + Math.random() * 25; 
+                if (gameState.activities.length < 4) {
+                    spawnRandomActivity();
+                }
+            }
+
+            let brokenManholes = 0;
+            gameState.activities.forEach(act => {
+                if (act.type === 'broken_manhole') {
+                    brokenManholes++;
+                    act.animFrame = (act.animFrame || 0) + dt * 10;
+                }
+            });
+
+            if (brokenManholes > 0) {
+                gameState.happiness = Math.max(10, gameState.happiness - (brokenManholes * 0.015 * dt * 60)); 
+            }
+        }
+
+        // GENERATORE CASUALE DI ATTIVITÀ SULLA GRIGLIA ERBOSA LIBERA
+        function spawnRandomActivity() {
+            let attempts = 0;
+            while (attempts < 50) {
+                const rx = Math.floor(Math.random() * (MAP_COLS - 2)) + 1;
+                const ry = Math.floor(MAP_ROWS * 0.2) + Math.floor(Math.random() * (MAP_ROWS * 0.6));
+                
+                const isNearTownhall = Math.abs(rx - 13) < 4 && Math.abs(ry - 13) < 4;
+                if (!isNearTownhall && isAreaFree(rx, ry, 1, 1)) {
+                    const types = ['pizzeria', 'supermarket', 'broken_manhole'];
+                    const chosenType = types[Math.floor(Math.random() * types.length)];
+                    
+                    gameState.activities.push({
+                        id: 'act_' + Date.now(),
+                        type: chosenType,
+                        gridX: rx,
+                        gridY: ry,
+                        animFrame: 0
+                    });
+
+                    if (chosenType === 'broken_manhole') {
+                        showToast("⚠️ Allarme! Un tombino si è spaccato e sta allagando la strada!");
+                    } else if (chosenType === 'pizzeria') {
+                        showToast("🍕 Opportunità! La pizzeria locale cerca un'iniziativa promozionale.");
+                    } else {
+                        showToast("🛒 Accordo! Il supermercato locale propone una sponsorizzazione.");
+                    }
+                    updateUI();
+                    saveGame();
+                    break;
+                }
+                attempts++;
+            }
+        }
+
+        // INTERAZIONE CON LE ATTIVITÀ (MODAL DECISIONALE)
+        window.triggerActivityInteraction = function(act) {
+            if (act.type === 'pizzeria') {
+                openModal(`
+                    <div class="text-center space-y-4">
+                        <div class="w-16 h-16 bg-red-100 rounded-full mx-auto flex items-center justify-center text-4xl">🍕</div>
+                        <h3 class="text-xl font-bold text-white">Sponsorizzazione Pizzeria</h3>
+                        <p class="text-xs text-slate-300">La pizzeria locale "Da Mario" chiede il patrocinio del Comune per promuovere la nuova "Pizza del Sindaco". Desideri approvare la sponsorizzazione sui canali comunali?</p>
+                        
+                        <div class="bg-slate-900/60 p-3 rounded text-left text-xs space-y-1 text-slate-300 border border-slate-700">
+                            <div class="flex justify-between"><span class="text-green-400">Guadagno immediato:</span><span class="font-bold text-green-400">+150 $</span></div>
+                            <div class="flex justify-between"><span class="text-emerald-400 font-semibold">Felicità Cittadini:</span><span class="font-bold text-emerald-400">+3% (adorano la pizza)</span></div>
+                        </div>
+
+                        <div class="flex gap-2 justify-center pt-2">
+                            <button onclick="resolveActivity('${act.id}', 'pizzeria_accept')" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold px-4 py-2 rounded text-xs transition">Approva Sponsorizzazione</button>
+                            <button onclick="closeModal()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold px-4 py-2 rounded text-xs transition">Rifiuta</button>
+                        </div>
+                    </div>
+                `);
+            } else if (act.type === 'supermarket') {
+                openModal(`
+                    <div class="text-center space-y-4">
+                        <div class="w-16 h-16 bg-yellow-100 rounded-full mx-auto flex items-center justify-center text-4xl">🛒</div>
+                        <h3 class="text-xl font-bold text-white">Sponsorizzazione Supermercato</h3>
+                        <p class="text-xs text-slate-300">Il Supermercato "Polis" offre un bonus economico al Comune in cambio dell'installazione di un maxi cartellone pubblicitario luminoso davanti al parco pubblico.</p>
+                        
+                        <div class="bg-slate-900/60 p-3 rounded text-left text-xs space-y-1 text-slate-300 border border-slate-700">
+                            <div class="flex justify-between"><span class="text-green-400">Guadagno immediato:</span><span class="font-bold text-green-400">+250 $</span></div>
+                            <div class="flex justify-between"><span class="text-red-400">Felicità Cittadini:</span><span class="font-bold text-red-400">-5% (disturba l'estetica verde)</span></div>
+                        </div>
+
+                        <div class="flex gap-2 justify-center pt-2">
+                            <button onclick="resolveActivity('${act.id}', 'supermarket_accept')" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold px-4 py-2 rounded text-xs transition">Accetta Contratto</button>
+                            <button onclick="closeModal()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold px-4 py-2 rounded text-xs transition">Rifiuta</button>
+                        </div>
+                    </div>
+                `);
+            } else if (act.type === 'broken_manhole') {
+                const canAfford = gameState.money >= 100;
+                openModal(`
+                    <div class="text-center space-y-4">
+                        <div class="w-16 h-16 bg-sky-100 rounded-full mx-auto flex items-center justify-center text-4xl animate-bounce">💧</div>
+                        <h3 class="text-xl font-bold text-white">Emergenza: Tombino Spaccato!</h3>
+                        <p class="text-xs text-slate-300">L'acqua zampilla incontrollata allagando la strada circostante! Questo arreca disagi ai residenti e disperde preziose risorse idriche.</p>
+                        
+                        <div class="bg-slate-900/60 p-3 rounded text-left text-xs space-y-1 text-slate-300 border border-slate-700">
+                            <div class="flex justify-between"><span class="text-red-400">Costo riparazione d'urgenza:</span><span class="font-bold text-red-400">-100 $</span></div>
+                            <div class="flex justify-between"><span class="text-amber-400">Spreco d'acqua attivo:</span><span class="font-bold text-amber-400">+5 kL richiesti / calo felicità</span></div>
+                        </div>
+
+                        <div class="flex gap-2 justify-center pt-2">
+                            ${canAfford ? 
+                                `<button onclick="resolveActivity('${act.id}', 'fix_manhole')" class="bg-blue-500 hover:bg-blue-600 text-white font-bold px-4 py-2 rounded text-xs transition">Invia Manutenzione (-100$)</button>` :
+                                `<button disabled class="bg-slate-600 text-slate-400 font-bold px-4 py-2 rounded text-xs cursor-not-allowed">Fondi insufficienti (servono 100$)</button>`
+                            }
+                            <button onclick="closeModal()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold px-4 py-2 rounded text-xs transition">Ignora per ora</button>
+                        </div>
+                    </div>
+                `);
+            }
+        };
+
+        // RISOLUZIONE FINALE DELL'ATTIVITÀ SELEZIONATA
+        window.resolveActivity = function(actId, action) {
+            const index = gameState.activities.findIndex(a => a.id === actId);
+            if (index === -1) {
+                closeModal();
+                return;
+            }
+            const act = gameState.activities[index];
+
+            if (action === 'pizzeria_accept') {
+                gameState.money += 150;
+                gameState.happiness = Math.min(100, gameState.happiness + 3);
+                createFloatingText(act.gridX * GRID_SIZE + 16, act.gridY * GRID_SIZE, "+150 $");
+                createFloatingText(act.gridX * GRID_SIZE + 16, act.gridY * GRID_SIZE - 12, "+3% Felicità");
+                gameState.activities.splice(index, 1);
+                showToast("Sponsorizzazione pizzeria avviata con successo!");
+            } else if (action === 'supermarket_accept') {
+                gameState.money += 250;
+                gameState.happiness = Math.max(10, gameState.happiness - 5);
+                createFloatingText(act.gridX * GRID_SIZE + 16, act.gridY * GRID_SIZE, "+250 $");
+                createFloatingText(act.gridX * GRID_SIZE + 16, act.gridY * GRID_SIZE - 12, "-5% Felicità");
+                gameState.activities.splice(index, 1);
+                showToast("Accordo con il supermercato firmato!");
+            } else if (action === 'fix_manhole') {
+                if (gameState.money >= 100) {
+                    gameState.money -= 100;
+                    gameState.happiness = Math.min(100, gameState.happiness + 4); 
+                    createFloatingText(act.gridX * GRID_SIZE + 16, act.gridY * GRID_SIZE, "-100 $");
+                    createFloatingText(act.gridX * GRID_SIZE + 16, act.gridY * GRID_SIZE - 12, "+4% Felicità");
+                    gameState.activities.splice(index, 1);
+                    showToast("Tombino idrico riparato con successo! Spreco interrotto.");
+                } else {
+                    showToast("Fondi insufficienti!");
+                }
+            }
+
+            closeModal();
+            updateUI();
+            saveGame();
+        };
+
+        // RACCOLTA DELLE TASSE VICINE AL SINDACO
+        function collectNearbyCoins() {
+            if (gameState.currentMap !== 'city') return;
+            let collectedCount = 0;
+            let totalEarned = 0;
+
+            gameState.buildings.forEach(b => {
+                if (b.type === 'house' && b.coinAvailable) {
+                    const midX = b.gridX + b.width / 2;
+                    const midY = b.gridY + b.height / 2;
+                    const dist = Math.hypot(gameState.playerPos.x - midX, gameState.playerPos.y - midY);
+                    
+                    if (dist < 1.8) { 
+                        const baseAmount = gameState.taxRate * 2; 
+                        const happinessModifier = gameState.happiness / 100;
+                        const amount = Math.max(1, Math.floor(baseAmount * happinessModifier));
+                        
+                        gameState.money += amount;
+                        totalEarned += amount;
+                        b.coinAvailable = false;
+                        b.coinTimer = 18 + Math.random() * 30; 
+                        
+                        createFloatingText(midX * GRID_SIZE, (b.gridY * GRID_SIZE) - 10, `Tasse: +${amount} $`);
+                        collectedCount++;
+                    }
+                }
+            });
+
+            if (collectedCount > 0) {
+                showToast("Riscosse tasse residenziali in città!");
+                updateUI();
+                saveGame();
+            }
+        }
+
+        // CALCOLO DELLA COLLISIONE CON EDIFICI E MURI
+        function checkCollision(newX, newY, entityWidth = 0.6, entityHeight = 0.6) {
+            if (gameState.currentMap === 'city') {
+                if (newX < 0.5 || newX > MAP_COLS - 0.5 || newY < 0.5 || newY > MAP_ROWS - 0.5) {
+                    return true;
+                }
+
+                for (let b of gameState.buildings) {
+                    if (b.type === 'townhall') continue;
+
+                    const margin = 0.1;
+                    const bX1 = b.gridX + margin;
+                    const bY1 = b.gridY + margin;
+                    const bX2 = b.gridX + b.width - margin;
+                    const bY2 = b.gridY + b.height - margin;
+
+                    if (newX + entityWidth/2 > bX1 && newX - entityWidth/2 < bX2 &&
+                        newY + entityHeight/2 > bY1 && newY - entityHeight/2 < bY2) {
+                        return true;
+                    }
+                }
+            } else if (gameState.currentMap === 'townhall') {
+                if (newX < 1.2 || newX > 8.8 || newY < 1.2 || newY > 8.8) {
+                    return true;
+                }
+                if (newX > 4.0 && newX < 6.0 && newY > 3.0 && newY < 4.8) {
+                    return true;
+                }
+                if (newX > 7.0 && newX < 8.5 && newY > 3.0 && newY < 4.8) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // AGGIORNAMENTO LOGICA SINDACCO (FISICA E MOVIMENTO)
+        let playerDirection = 'down';
+        function updatePlayer(dt) {
+            let dx = 0;
+            let dy = 0;
+            const speed = 4 * dt;
+
+            if (keys['w'] || keys['arrowup']) {
+                dy = -speed;
+                playerDirection = 'up';
+            }
+            if (keys['s'] || keys['arrowdown']) {
+                dy = speed;
+                playerDirection = 'down';
+            }
+            if (keys['a'] || keys['arrowleft']) {
+                dx = -speed;
+                playerDirection = 'left';
+            }
+            if (keys['d'] || keys['arrowright']) {
+                dx = speed;
+                playerDirection = 'right';
+            }
+
+            if (dx !== 0 && dy !== 0) {
+                dx *= 0.7071;
+                dy *= 0.7071;
+            }
+
+            if (dx !== 0) {
+                if (!checkCollision(gameState.playerPos.x + dx, gameState.playerPos.y)) {
+                    gameState.playerPos.x += dx;
+                }
+            }
+            if (dy !== 0) {
+                if (!checkCollision(gameState.playerPos.x, gameState.playerPos.y + dy)) {
+                    gameState.playerPos.y += dy;
+                }
+            }
+
+            if (gameState.currentMap === 'city') {
+                const th = gameState.buildings.find(b => b.type === 'townhall');
+                if (th) {
+                    const midX = th.gridX + th.width / 2;
+                    const midY = th.gridY + th.height / 2;
+                    const dist = Math.hypot(gameState.playerPos.x - midX, gameState.playerPos.y - midY);
+                    if (dist < 1.1) {
+                        gameState.currentMap = 'townhall';
+                        gameState.playerPos = { x: 5, y: 8 };
+                        showToast("Entrato nel Municipio. Avvicinati alla scrivania o alla segretaria!");
+                        document.getElementById('context-tutorial').innerHTML = `
+                            Sei dentro il Municipio. <br>
+                            <span class="text-amber-400 font-bold">Premi Spazio</span> vicino alla scrivania o alla segretaria! <br>
+                            Cammina in basso per uscire.
+                        `;
+                    }
+                }
+            } else if (gameState.currentMap === 'townhall') {
+                if (gameState.playerPos.y > 8.4) {
+                    gameState.currentMap = 'city';
+                    const th = gameState.buildings.find(b => b.type === 'townhall');
+                    if (th) {
+                        gameState.playerPos = { x: th.gridX + 1.5, y: th.gridY + 3.5 };
+                    } else {
+                        gameState.playerPos = { x: 13.5, y: 15.5 };
+                    }
+                    showToast("Uscito in Città!");
+                    document.getElementById('context-tutorial').innerHTML = `
+                        Usa <kbd class="px-1.5 py-0.5 bg-slate-700 rounded text-[10px]">W, A, S, D</kbd> o <kbd class="px-1.5 py-0.5 bg-slate-700 rounded text-[10px]">Frecce</kbd> per camminare. <br>
+                        <div class="text-emerald-400 font-bold mt-1">Cammina sopra il Municipio per entrare!</div>
+                    `;
+                }
+            }
+        }
+
+        // AGGIORNAMENTO LOGICA CITTADINI AI (CORRETTO E FLUIDO)
+        function updateCitizens(dt) {
+            citizensList.forEach(c => {
+                c.timer -= dt;
+                
+                if (c.activity === 'inside_building') {
+                    if (c.timer <= 0) {
+                        c.activity = 'idle';
+                        c.timer = 3 + Math.random() * 8;
+                        const b = gameState.buildings.find(x => x.id === c.insideBuildingId);
+                        if (b) {
+                            c.x = b.gridX + b.width / 2;
+                            c.y = b.gridY + b.height + 0.5; // ESCE PULITO DAVANTI ALLA PORTA
+                            c.targetX = c.x;
+                            c.targetY = c.y;
+                        }
+                        c.insideBuildingId = null;
+                    }
+                    return;
+                }
+
+                const dist = Math.hypot(c.targetX - c.x, c.targetY - c.y);
+                if (dist > 0.1) {
+                    const dirX = (c.targetX - c.x) / dist;
+                    const dirY = (c.targetY - c.y) / dist;
+                    
+                    let stepX = dirX * c.speed * dt;
+                    let stepY = dirY * c.speed * dt;
+                    
+                    // Impedisce scatti avanti-indietro quando vicini al bersaglio
+                    if (Math.abs(stepX) > Math.abs(c.targetX - c.x)) stepX = c.targetX - c.x;
+                    if (Math.abs(stepY) > Math.abs(c.targetY - c.y)) stepY = c.targetY - c.y;
+                    
+                    if (!checkCollision(c.x + stepX, c.y + stepY, 0.4, 0.4)) {
+                        c.x += stepX;
+                        c.y += stepY;
+                    } else {
+                        // Scontro: ricalcola subito una direzione casuale per liberarsi
+                        c.targetX = c.x;
+                        c.targetY = c.y;
+                        c.timer = 0; 
+                    }
+                } else {
+                    if (c.timer <= 0) {
+                        // 45% di probabilità di andare a visitare un edificio commerciale o scolastico esistente
+                        if (Math.random() < 0.45 && gameState.buildings.length > 1) {
+                            const targets = gameState.buildings.filter(b => b.type !== 'townhall');
+                            if (targets.length > 0) {
+                                const b = targets[Math.floor(Math.random() * targets.length)];
+                                // PUNTA ALL'INGRESSO ESTERNO (DAVANTI ALLA PORTA) E NON AL CENTRO SOLIDO!
+                                c.targetX = b.gridX + b.width / 2;
+                                c.targetY = b.gridY + b.height + 0.5;
+                                c.activity = 'walking';
+                                c.timer = 15; // Timeout di sicurezza per cambiare idea se la strada è bloccata
+                                
+                                if (['shop', 'school', 'barber'].includes(b.type)) {
+                                    c.pendingBuildingArrival = b.id;
+                                }
+                            }
+                        } else {
+                            // Semplice passeggiata a caso nei paraggi liberi
+                            c.targetX = Math.max(1, Math.min(MAP_COLS - 1, c.x + (Math.random() * 8 - 4)));
+                            c.targetY = Math.max(1, Math.min(MAP_ROWS - 1, c.y + (Math.random() * 8 - 4)));
+                            c.timer = 4 + Math.random() * 4;
+                        }
+                    }
+                }
+
+                // Gestisce l'effettivo ingresso negli edifici
+                if (c.pendingBuildingArrival) {
+                    const b = gameState.buildings.find(x => x.id === c.pendingBuildingArrival);
+                    if (b) {
+                        const distToDoor = Math.hypot(c.x - (b.gridX + b.width/2), c.y - (b.gridY + b.height + 0.5));
+                        if (distToDoor < 0.6) {
+                            c.activity = 'inside_building';
+                            c.insideBuildingId = b.id;
+                            c.pendingBuildingArrival = null;
+                            c.timer = 4 + Math.random() * 8; // Resta dentro un po' prima di uscire
+                        }
+                    } else {
+                        c.pendingBuildingArrival = null;
+                    }
+                }
+            });
+        }
+
+        // GESTIONE DEL TEMPO E GIORNO/NOTTE
+        function updateTime(dt) {
+            const timeSpeed = 2.4; 
+            gameState.timeOfDay += dt * timeSpeed;
+
+            if (gameState.timeOfDay >= 1440) {
+                gameState.timeOfDay = 1439;
+                isReportOpen = true; 
+                showDaySummaryReport();
+            }
+
+            const currentHour = gameState.timeOfDay / 60;
+            let opacity = 0;
+            let color = "rgba(0, 0, 50, ";
+
+            if (currentHour >= 18 || currentHour < 6) {
+                if (currentHour >= 18 && currentHour < 21) {
+                    const p = (currentHour - 18) / 3;
+                    opacity = p * 0.6;
+                    color = "rgba(100, 0, 100, ";
+                } else if (currentHour >= 21 || currentHour < 4) {
+                    opacity = 0.65;
+                } else {
+                    const p = (currentHour - 4) / 2;
+                    opacity = 0.65 * (1 - p);
+                    color = "rgba(100, 50, 0, ";
+                }
+            } else {
+                opacity = 0;
+            }
+
+            overlay.style.backgroundColor = `${color}${opacity})`;
+        }
+
+        // RESOCONTO DI FINE GIORNATA (REPORT)
+        let citizenDeltaReport = 0; 
+        function showDaySummaryReport() {
+            document.getElementById('report-date').textContent = `Giorno ${gameState.dayCount} Concluso`;
+            
+            const baseTaxMultiplier = 1.5;
+            const happinessModifier = gameState.happiness / 100;
+            let totalTaxIncome = Math.floor(gameState.citizens * (gameState.taxRate * baseTaxMultiplier) * happinessModifier);
+
+            let ordinanceBonus = 0;
+            if (gameState.ordinances.ecoSunday) {
+                ordinanceBonus += 100; 
+            }
+            if (gameState.ordinances.techSubsidy) {
+                ordinanceBonus -= 150; 
+            }
+            if (gameState.ordinances.recycling) {
+                ordinanceBonus -= 50; 
+            }
+
+            let totalUpkeep = 0;
+            gameState.buildings.forEach(b => {
+                const info = STRUCTURE_TYPES[b.type];
+                if (info && info.upkeep) {
+                    totalUpkeep += info.upkeep;
+                }
+            });
+
+            const netGain = totalTaxIncome + ordinanceBonus - totalUpkeep;
+            gameState.money += netGain;
+            if (gameState.money < 0) gameState.money = 0;
+
+            const oldCitizensCount = gameState.citizens;
+            if (gameState.happiness > 70) {
+                const roomAvailable = gameState.maxCitizens - gameState.citizens;
+                if (roomAvailable > 0) {
+                    const immigrati = Math.min(roomAvailable, Math.max(1, Math.floor(roomAvailable * 0.15 + Math.random() * 2)));
+                    gameState.citizens += immigrati;
+                }
+            } else if (gameState.happiness < 45) {
+                const fuggiaschi = Math.max(1, Math.floor(gameState.citizens * 0.1 + Math.random() * 2));
+                gameState.citizens = Math.max(0, gameState.citizens - fuggiaschi);
+            }
+            citizenDeltaReport = gameState.citizens - oldCitizensCount;
+
+            document.getElementById('rep-tax-rate').textContent = `${gameState.taxRate}%`;
+            document.getElementById('rep-taxes').textContent = `+${totalTaxIncome} $`;
+            if (ordinanceBonus !== 0) {
+                document.getElementById('rep-ordinance-row').classList.remove('hidden');
+                document.getElementById('rep-ordinance').textContent = `${ordinanceBonus >= 0 ? '+' : ''}${ordinanceBonus} $`;
+                if (ordinanceBonus < 0) {
+                    document.getElementById('rep-ordinance').className = "text-red-400 font-bold";
+                } else {
+                    document.getElementById('rep-ordinance').className = "text-green-400 font-bold";
+                }
+            } else {
+                document.getElementById('rep-ordinance-row').classList.add('hidden');
+            }
+            document.getElementById('rep-upkeep').textContent = `-${totalUpkeep} $`;
+            
+            const netEl = document.getElementById('rep-net');
+            netEl.textContent = `${netGain >= 0 ? '+' : ''}${netGain} $`;
+            netEl.className = netGain >= 0 ? "text-green-400 font-extrabold text-lg" : "text-red-400 font-extrabold text-lg";
+
+            const flussEl = document.getElementById('rep-new-citizens');
+            if (citizenDeltaReport > 0) {
+                flussEl.textContent = `+${citizenDeltaReport} Nuovi`;
+                flussEl.className = "text-base font-bold text-green-400";
+            } else if (citizenDeltaReport < 0) {
+                flussEl.textContent = `${citizenDeltaReport} In fuga`;
+                flussEl.className = "text-base font-bold text-red-400";
+            } else {
+                flussEl.textContent = `Nessun cambio`;
+                flussEl.className = "text-base font-bold text-white";
+            }
+
+            document.getElementById('rep-avg-hap').textContent = `${gameState.happiness}%`;
+            
+            let status = "Eccellente";
+            if (gameState.powerNeeded > gameState.powerGen || gameState.waterNeeded > gameState.waterGen) {
+                status = "Critico";
+                document.getElementById('rep-resources-status').className = "text-base font-bold text-red-400";
+            } else {
+                document.getElementById('rep-resources-status').className = "text-base font-bold text-cyan-400";
+            }
+            document.getElementById('rep-resources-status').textContent = status;
+
+            document.getElementById('report-screen').classList.remove('hidden');
+            updateUI();
+        }
+
+        document.getElementById('btn-close-report').onclick = () => {
+            document.getElementById('report-screen').classList.add('hidden');
+            
+            gameState.dayCount++;
+            gameState.timeOfDay = 360; 
+            gameState.salaryClaimedToday = false; 
+
+            initializeCitizens();
+
+            isReportOpen = false;
+
+            showToast(`Inizia il Giorno ${gameState.dayCount}! Nuove sfide ti attendono.`);
+            
+            saveGame();
+            updateUI();
+        };
+
+        // --- INTERAZIONI DEL MUNICIPIO ---
+        function checkTownhallInteractions() {
+            if (gameState.currentMap !== 'townhall') return;
+
+            const distDesk = Math.hypot(gameState.playerPos.x - 5.0, gameState.playerPos.y - 4.5);
+            if (distDesk < 1.2) {
+                openAdministrationPanel();
+                return;
+            }
+
+            const distSec = Math.hypot(gameState.playerPos.x - 7.8, gameState.playerPos.y - 4.5);
+            if (distSec < 1.2) {
+                openSecretaryPanel();
+                return;
+            }
+
+            const distSafe = Math.hypot(gameState.playerPos.x - 2.2, gameState.playerPos.y - 4.5);
+            if (distSafe < 1.2) {
+                claimMayorSalary();
+                return;
+            }
+        }
+
+        function openModal(contentHtml) {
+            document.getElementById('modal-inner').innerHTML = contentHtml;
+            document.getElementById('interaction-modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('interaction-modal').classList.add('hidden');
+            updateUI();
+            saveGame();
+        }
+
+        // RISCOSSIONE STIPENDIO
+        function claimMayorSalary() {
+            const hour = Math.floor(gameState.timeOfDay / 60);
+            if (hour < 6) {
+                openModal(`
+                    <div class="text-center space-y-4">
+                        <i class="fa-solid fa-lock text-red-400 text-5xl"></i>
+                        <h3 class="text-xl font-bold text-white">Stipendio Chiuso</h3>
+                        <p class="text-sm text-slate-400">La tesoreria apre solo dopo le <strong class="text-yellow-400">06:00</strong> del mattino. Torna più tardi!</p>
+                    </div>
+                `);
+                return;
+            }
+
+            if (gameState.salaryClaimedToday) {
+                openModal(`
+                    <div class="text-center space-y-4">
+                        <i class="fa-solid fa-circle-check text-emerald-400 text-5xl"></i>
+                        <h3 class="text-xl font-bold text-white">Stipendio Già Riscosso</h3>
+                        <p class="text-sm text-slate-400">Hai già riscosso i tuoi <strong class="text-yellow-400">+100 $</strong> per la giornata di oggi. Prossima riscossione domani mattina!</p>
+                    </div>
+                `);
+            } else {
+                gameState.money += 100;
+                gameState.salaryClaimedToday = true;
+                openModal(`
+                    <div class="text-center space-y-4">
+                        <i class="fa-solid fa-hand-holding-dollar text-yellow-400 text-5xl"></i>
+                        <h3 class="text-xl font-bold text-emerald-400">Stipendio Riscosso!</h3>
+                        <p class="text-sm text-slate-300">Congratulazioni Sindaco! Sono stati accreditati <strong class="text-yellow-300">+100 $</strong> sul tuo conto.</p>
+                        <button onclick="closeModal()" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold px-6 py-2 rounded">Ottimo</button>
+                    </div>
+                `);
+                updateUI();
+                saveGame();
+            }
+        }
+
+        // AGGIORNAMENTO DINAMICO DELLA TASSA DALLA UI DEL MODAL
+        window.changeTaxRate = function(val) {
+            gameState.taxRate = parseInt(val);
+            document.getElementById('tax-display-val').textContent = `${gameState.taxRate}%`;
+            
+            const descEl = document.getElementById('tax-impact-desc');
+            if (gameState.taxRate < 12) {
+                descEl.className = "text-[11px] text-green-400 bg-green-950/40 p-2 rounded border border-green-700/30 mt-1";
+                descEl.innerHTML = `<i class="fa-solid fa-face-smile mr-1"></i> Tassazione Bassa: Forte aumento della felicità. Nuovi cittadini saranno attirati velocemente in città. Riscuoterai meno soldi per ogni casa.`;
+            } else if (gameState.taxRate <= 18) {
+                descEl.className = "text-[11px] text-slate-300 bg-slate-800 p-2 rounded border border-slate-700 mt-1";
+                descEl.innerHTML = `<i class="fa-solid fa-circle-info mr-1"></i> Tassazione Equa: Livello equilibrato. Nessun impatto rilevante sulla felicità degli abitanti. Entrate stabili.`;
+            } else {
+                descEl.className = "text-[11px] text-red-400 bg-red-950/40 p-2 rounded border border-red-700/30 mt-1";
+                descEl.innerHTML = `<i class="fa-solid fa-face-frown mr-1"></i> Tassazione Alta: Forte malcontento! La felicità scenderà e gli abitanti potrebbero abbandonare la città. Riscuoterai ingenti somme per busta, ma rischierai l'evasione se la felicità scende troppo.`;
+            }
+            updateUI();
+            saveGame();
+        };
+
+        // PANNELLO AMMINISTRAZIONE (Tasse e Ordinanze)
+        function openAdministrationPanel() {
+            const renderOrdinances = () => `
+                <div class="space-y-4">
+                    <!-- SEZIONE INTERATTIVA TASSE -->
+                    <h3 class="text-xl font-extrabold text-emerald-400 border-b border-slate-700 pb-2 mb-2"><i class="fa-solid fa-percent mr-2"></i>Politica Fiscale</h3>
+                    <div class="bg-slate-900/60 p-4 rounded-lg border border-slate-700 space-y-3 mb-6">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs text-slate-300 font-semibold">Tassazione Abitanti:</span>
+                            <span id="tax-display-val" class="text-base font-bold text-yellow-400">${gameState.taxRate}%</span>
+                        </div>
+                        <input type="range" id="tax-slider" min="5" max="30" step="1" value="${gameState.taxRate}" class="w-full accent-emerald-500 bg-slate-700 h-2 rounded-lg appearance-none cursor-pointer" oninput="changeTaxRate(this.value)">
+                        <div class="flex justify-between text-[9px] text-slate-500">
+                            <span>5% (Minimo)</span>
+                            <span>15% (Equo)</span>
+                            <span>30% (Massimo)</span>
+                        </div>
+                        <div id="tax-impact-desc" class="text-[11px] text-slate-300 bg-slate-850 p-2 rounded border border-slate-700 mt-1">
+                            Regola le tasse per bilanciare le casse comunali e la contentezza sociale.
+                        </div>
+                    </div>
+
+                    <!-- SEZIONE ORDINANZE -->
+                    <h3 class="text-xl font-extrabold text-emerald-400 border-b border-slate-700 pb-2 mb-2"><i class="fa-solid fa-scroll mr-2"></i>Ordinanze del Sindaco</h3>
+                    
+                    <div class="flex items-center justify-between p-3 bg-slate-900/60 rounded-lg border border-slate-700">
+                        <div class="flex-1 pr-3">
+                            <h4 class="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                                <i class="fa-solid fa-seedling"></i> Domeniche Ecologiche
+                            </h4>
+                            <p class="text-[10px] text-slate-400">Tasse Verdi (+100$/giorno). -20% consumi elettricità, ma -5% Felicità per il blocco del traffico.</p>
+                        </div>
+                        <button id="ord-eco-btn" onclick="toggleOrdinance('ecoSunday')" class="px-3 py-1.5 rounded font-bold text-[10px] ${gameState.ordinances.ecoSunday ? 'bg-red-500 hover:bg-red-600 text-white' : 'bg-emerald-500 hover:bg-emerald-600 text-slate-950'}">
+                            ${gameState.ordinances.ecoSunday ? 'Disattiva' : 'Attiva'}
+                        </button>
+                    </div>
+
+                    <div class="flex items-center justify-between p-3 bg-slate-900/60 rounded-lg border border-slate-700">
+                        <div class="flex-1 pr-3">
+                            <h4 class="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                                <i class="fa-solid fa-microchip"></i> Sussidi Tecnologici
+                            </h4>
+                            <p class="text-[10px] text-slate-400">Costo (-150$/giorno). Aumenta produzione energetica pulita del 25% e Felicità dei cittadini di +8%.</p>
+                        </div>
+                        <button id="ord-tech-btn" onclick="toggleOrdinance('techSubsidy')" class="px-3 py-1.5 rounded font-bold text-[10px] ${gameState.ordinances.techSubsidy ? 'bg-red-500 hover:bg-red-600 text-white' : 'bg-emerald-500 hover:bg-emerald-600 text-slate-950'}">
+                            ${gameState.ordinances.techSubsidy ? 'Disattiva' : 'Attiva'}
+                        </button>
+                    </div>
+
+                    <div class="flex items-center justify-between p-3 bg-slate-900/60 rounded-lg border border-slate-700">
+                        <div class="flex-1 pr-3">
+                            <h4 class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                                <i class="fa-solid fa-recycle"></i> Riciclaggio Obbligatorio
+                            </h4>
+                            <p class="text-[10px] text-slate-400">Costo manutenzione (-50$/giorno). Riduce il consumo complessivo di acqua cittadina del 25%.</p>
+                        </div>
+                        <button id="ord-rec-btn" onclick="toggleOrdinance('recycling')" class="px-3 py-1.5 rounded font-bold text-[10px] ${gameState.ordinances.recycling ? 'bg-red-500 hover:bg-red-600 text-white' : 'bg-emerald-500 hover:bg-emerald-600 text-slate-950'}">
+                            ${gameState.ordinances.recycling ? 'Disattiva' : 'Attiva'}
+                        </button>
+                    </div>
+                </div>
+            `;
+            openModal(renderOrdinances());
+            changeTaxRate(gameState.taxRate);
+        }
+
+        window.toggleOrdinance = function(key) {
+            gameState.ordinances[key] = !gameState.ordinances[key];
+            showToast("Ordinanza aggiornata con successo!");
+            openAdministrationPanel();
+            updateUI();
+            saveGame();
+        };
+
+        // DIALOGO SEGRETARIA
+        function openSecretaryPanel() {
+            let statusMsg = "";
+            let statusIcon = "fa-face-smile text-emerald-400";
+            
+            if (gameState.happiness > 75) {
+                statusMsg = "I cittadini adorano la tua gestione! Le attuali tasse e servizi sono eccellenti.";
+            } else if (gameState.happiness > 50) {
+                statusMsg = "La situazione è discreta, ma alcuni cittadini si lamentano del costo della vita o della mancanza di servizi.";
+            } else {
+                statusIcon = "fa-face-frown text-red-400";
+                statusMsg = "ATTENZIONE! C'è grave malcontento. Assicurati che le tasse non siano troppo alte e che ci sia abbastanza acqua ed energia.";
+            }
+
+            const html = `
+                <div class="space-y-4 text-center">
+                    <div class="w-16 h-16 bg-slate-700 border-2 border-emerald-500 rounded-full mx-auto flex items-center justify-center text-3xl">
+                        👩‍💼
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-white">Segretaria Comunale</h3>
+                        <p class="text-xs text-slate-400">Rapporto sullo stato di ${gameState.cityName}</p>
+                    </div>
+
+                    <div class="bg-slate-900/60 p-4 rounded-lg text-left space-y-2 text-xs border border-slate-700">
+                        <div class="flex justify-between">
+                            <span>Energia di Rete:</span>
+                            <span class="${gameState.powerGen >= gameState.powerNeeded ? 'text-green-400 font-bold' : 'text-red-400 font-bold'}">
+                                ${gameState.powerGen >= gameState.powerNeeded ? 'Sufficiente ✅' : 'Carenza (Blackout!) ⚠️'}
+                            </span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Fornitura Idrica:</span>
+                            <span class="${gameState.waterGen >= gameState.waterNeeded ? 'text-green-400 font-bold' : 'text-red-400 font-bold'}">
+                                ${gameState.waterGen >= gameState.waterNeeded ? 'Pulita e costante ✅' : 'Scarsa (Siccità!) ⚠️'}
+                            </span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Popolazione Attiva:</span>
+                            <span class="font-bold text-cyan-400">${gameState.citizens} / ${gameState.maxCitizens} residenti</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Tasso Fiscale Corrente:</span>
+                            <span class="font-bold text-yellow-400">${gameState.taxRate}%</span>
+                        </div>
+                    </div>
+
+                    <div class="p-3 bg-slate-700/40 rounded border border-slate-600 text-xs text-left flex gap-2 items-center">
+                        <i class="fa-solid ${statusIcon} text-2xl"></i>
+                        <p class="text-slate-300 leading-snug">${statusMsg}</p>
+                    </div>
+
+                    <button onclick="closeModal()" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold px-6 py-2 rounded-xl text-sm transition">
+                        Grazie per il report!
+                    </button>
+                </div>
+            `;
+            openModal(html);
+        }
+
+        // --- GESTIONE COSTRUZIONE / SPOSTAMENTO SULLA MAPPA ---
+        function getGridCoordinatesFromMouse(e) {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            const cameraX = (canvas.width / 2) - (gameState.playerPos.x * GRID_SIZE);
+            const cameraY = (canvas.height / 2) - (gameState.playerPos.y * GRID_SIZE);
+
+            const gridX = Math.floor((mouseX - cameraX) / GRID_SIZE);
+            const gridY = Math.floor((mouseY - cameraY) / GRID_SIZE);
+
+            return { gridX, gridY };
+        }
+
+        canvas.addEventListener('mousedown', e => {
+            if (gameState.currentMap !== 'city') return;
+
+            const { gridX, gridY } = getGridCoordinatesFromMouse(e);
+            
+            if (gridX < 0 || gridX >= MAP_COLS || gridY < 0 || gridY >= MAP_ROWS) return;
+
+            if (gameState.currentTool === 'delete') {
+                const bIndex = gameState.buildings.findIndex(b => 
+                    gridX >= b.gridX && gridX < b.gridX + b.width &&
+                    gridY >= b.gridY && gridY < b.gridY + b.height
+                );
+
+                if (bIndex !== -1) {
+                    const b = gameState.buildings[bIndex];
+                    if (b.type === 'townhall') {
+                        showToast("Impossibile demolire il Municipio!");
+                        return;
+                    }
+                    if (confirm(`Sei sicuro di voler demolire ${b.name}?`)) {
+                        gameState.buildings.splice(bIndex, 1);
+                        showToast("Edificio demolito.");
+                        initializeCitizens();
+                        updateUI();
+                        saveGame();
+                    }
+                }
+            }
+            else if (gameState.currentTool === 'move') {
+                if (!selectedBuildingToMove) {
+                    const b = gameState.buildings.find(b => 
+                        gridX >= b.gridX && gridX < b.gridX + b.width &&
+                        gridY >= b.gridY && gridY < b.gridY + b.height
+                    );
+                    if (b) {
+                        if (b.type === 'townhall') {
+                            showToast("Non puoi spostare il Municipio!");
+                            return;
+                        }
+                        selectedBuildingToMove = b;
+                        showToast(`Spostando ${b.name}. Clicca in un nuovo punto per posizionarlo!`);
+                    }
+                } else {
+                    const bWidth = selectedBuildingToMove.width;
+                    const bHeight = selectedBuildingToMove.height;
+
+                    if (isAreaFree(gridX, gridY, bWidth, bHeight, selectedBuildingToMove.id)) {
+                        selectedBuildingToMove.gridX = gridX;
+                        selectedBuildingToMove.gridY = gridY;
+                        showToast("Edificio spostato con successo!");
+                        selectedBuildingToMove = null;
+                        updateUI();
+                        saveGame();
+                    } else {
+                        showToast("Spazio occupato o fuori mappa!");
+                    }
+                }
+            }
+            else if (gameState.currentTool.startsWith('build_')) {
+                const typeId = gameState.currentTool.replace('build_', '');
+                const typeInfo = STRUCTURE_TYPES[typeId];
+                if (!typeInfo) return;
+
+                let bWidth = 2;
+                let bHeight = 2;
+                if (typeId === 'park') { bWidth = 1; bHeight = 1; }
+
+                if (gameState.money < typeInfo.cost) {
+                    showToast("Fondi insufficienti!");
+                    return;
+                }
+
+                if (isAreaFree(gridX, gridY, bWidth, bHeight)) {
+                    gameState.money -= typeInfo.cost;
+                    
+                    gameState.buildings.push({
+                        id: 'build_' + Date.now(),
+                        type: typeId,
+                        name: typeInfo.name,
+                        gridX: gridX,
+                        gridY: gridY,
+                        width: bWidth,
+                        height: bHeight,
+                        color: typeInfo.color,
+                        roofColor: typeInfo.roofColor,
+                        coinTimer: 15 + Math.random() * 25, 
+                        coinAvailable: false
+                    });
+
+                    showToast(`${typeInfo.name} costruito!`);
+                    initializeCitizens();
+                    updateUI();
+                    saveGame();
+                } else {
+                    showToast("Spazio non disponibile per la costruzione.");
+                }
+            }
+        });
+
+        function isAreaFree(startX, startY, width, height, ignoreBuildingId = null) {
+            if (startX < 0 || startX + width > MAP_COLS || startY < 0 || startY + height > MAP_ROWS) {
+                return false;
+            }
+
+            const playerGridX = Math.floor(gameState.playerPos.x);
+            const playerGridY = Math.floor(gameState.playerPos.y);
+            if (playerGridX >= startX && playerGridX < startX + width &&
+                playerGridY >= startY && playerGridY < startY + height) {
+                return false;
+            }
+
+            for (let b of gameState.buildings) {
+                if (ignoreBuildingId && b.id === ignoreBuildingId) continue;
+
+                if (startX < b.gridX + b.width && startX + width > b.gridX &&
+                    startY < b.gridY + b.height && startY + height > b.gridY) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // --- DISEGNO ED ELEMENTI GRAFICI (CANVAS RENDER) ---
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        let lastTime = 0;
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+
+            // Aggiornamenti logici (solo se il report di fine giornata NON è aperto)
+            if (!isReportOpen) {
+                updatePlayer(dt);
+                updateCitizens(dt);
+                updateTime(dt);
+                updateCoinTimers(dt); 
+                updateActivities(dt); 
+            }
+
+            // Disegna l'intero gioco
+            draw();
+            
+            // Disegna i testi fluttuanti nel contesto globale
+            ctx.save();
+            const cameraX = (canvas.width / 2) - (gameState.playerPos.x * GRID_SIZE);
+            const cameraY = (canvas.height / 2) - (gameState.playerPos.y * GRID_SIZE);
+            ctx.translate(cameraX, cameraY);
+            updateAndDrawFloatingTexts(dt);
+            ctx.restore();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            const cameraX = (canvas.width / 2) - (gameState.playerPos.x * GRID_SIZE);
+            const cameraY = (canvas.height / 2) - (gameState.playerPos.y * GRID_SIZE);
+            ctx.translate(cameraX, cameraY);
+
+            if (gameState.currentMap === 'city') {
+                drawCityMap();
+            } else if (gameState.currentMap === 'townhall') {
+                drawTownhallInterior();
+            }
+
+            ctx.restore();
+        }
+
+        function drawCityMap() {
+            for (let col = 0; col < MAP_COLS; col++) {
+                for (let row = 0; row < MAP_ROWS; row++) {
+                    ctx.fillStyle = (col + row) % 2 === 0 ? '#15803d' : '#166534';
+                    ctx.fillRect(col * GRID_SIZE, row * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+                }
+            }
+
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(0, 0, MAP_COLS * GRID_SIZE, MAP_ROWS * GRID_SIZE);
+
+            gameState.buildings.forEach(b => {
+                const info = STRUCTURE_TYPES[b.type];
+                const x = b.gridX * GRID_SIZE;
+                const y = b.gridY * GRID_SIZE;
+                const w = b.width * GRID_SIZE;
+                const h = b.height * GRID_SIZE;
+
+                if (selectedBuildingToMove && selectedBuildingToMove.id === b.id) {
+                    ctx.globalAlpha = 0.5;
+                } else {
+                    ctx.globalAlpha = 1.0;
+                }
+
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(x + 2, y + 2, w - 4, h - 2);
+
+                ctx.fillStyle = b.color || '#94a3b8';
+                ctx.fillRect(x + 2, y + 2, w - 4, h - 10);
+
+                ctx.fillStyle = b.roofColor || '#ef4444';
+                ctx.beginPath();
+                ctx.moveTo(x, y + 6);
+                ctx.lineTo(x + w/2, y - 8);
+                ctx.lineTo(x + w, y + 6);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#fef08a';
+                const isNight = (gameState.timeOfDay / 60 > 18 || gameState.timeOfDay / 60 < 6);
+                ctx.fillStyle = isNight ? '#fbbf24' : '#bae6fd';
+
+                if (b.type === 'townhall') {
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(x + w/2 - 12, y + h - 22, 24, 22);
+                    ctx.fillStyle = '#fef08a';
+                    ctx.fillRect(x + w/2 - 3, y + h - 14, 6, 6);
+
+                    ctx.fillStyle = isNight ? '#f59e0b' : '#bae6fd';
+                    ctx.fillRect(x + 12, y + 16, 14, 18);
+                    ctx.fillRect(x + w - 26, y + 16, 14, 18);
+                    
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(x + w/2 - 2, y - 18, 12, 8);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(x + w/2 - 2, y - 18);
+                    ctx.lineTo(x + w/2 - 2, y);
+                    ctx.stroke();
+
+                } else {
+                    ctx.fillRect(x + 8, y + 12, 10, 10);
+                    if (w > 40) {
+                        ctx.fillRect(x + w - 18, y + 12, 10, 10);
+                    }
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(x + w/2 - 7, y + h - 16, 14, 16);
+                }
+
+                if (info && info.icon) {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = "bold 10px FontAwesome";
+                    ctx.fillText(info.name.substring(0, 4), x + 4, y + h - 4);
+                }
+
+                // DISEGNO DELLA BUSTA DELLE TASSE SOPRA LA CASA
+                if (b.type === 'house' && b.coinAvailable) {
+                    const bounce = Math.sin(Date.now() * 0.005) * 3;
+                    const docX = x + w / 2;
+                    const docY = y - 15 + bounce;
+
+                    ctx.fillStyle = '#f8fafc'; 
+                    ctx.strokeStyle = '#d97706'; 
+                    ctx.lineWidth = 1.5;
+                    ctx.fillRect(docX - 9, docY - 6, 18, 12);
+                    ctx.strokeRect(docX - 9, docY - 6, 18, 12);
+
+                    ctx.beginPath();
+                    ctx.moveTo(docX - 9, docY - 6);
+                    ctx.lineTo(docX, docY + 1);
+                    ctx.lineTo(docX + 9, docY - 6);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#b91c1c';
+                    ctx.font = 'bold 7px sans-serif';
+                    ctx.textBaseline = 'middle';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('$', docX, docY + 2);
+
+                    const distToPlayer = Math.hypot(gameState.playerPos.x - (b.gridX + b.width / 2), gameState.playerPos.y - (b.gridY + b.height / 2));
+                    if (distToPlayer < 1.8) {
+                        ctx.fillStyle = '#facc15';
+                        ctx.font = 'bold 8px sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('SPAZIO: RISCUOTI', docX, docY - 14);
+                    }
+                    ctx.textBaseline = 'alphabetic'; 
+                }
+
+                ctx.globalAlpha = 1.0;
+            });
+
+            // DISEGNO DELLE ATTIVITÀ ED EMERGENZE SULLA MAPPA (Tombino rotto, Pizzeria, Supermercato)
+            if (gameState.activities) {
+                gameState.activities.forEach(act => {
+                    const ax = act.gridX * GRID_SIZE;
+                    const ay = act.gridY * GRID_SIZE;
+                    
+                    if (act.type === 'broken_manhole') {
+                        ctx.fillStyle = '#475569';
+                        ctx.beginPath();
+                        ctx.arc(ax + 16, ay + 16, 9, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.strokeStyle = '#1e293b';
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                        
+                        ctx.fillStyle = '#1e293b';
+                        ctx.fillRect(ax + 11, ay + 12, 10, 2);
+                        ctx.fillRect(ax + 11, ay + 16, 10, 2);
+                        ctx.fillRect(ax + 11, ay + 20, 10, 2);
+
+                        const frame = Math.floor(act.animFrame || 0) % 3;
+                        ctx.fillStyle = 'rgba(14, 165, 233, 0.55)';
+                        for (let j = 0; j <= frame; j++) {
+                            ctx.beginPath();
+                            ctx.arc(ax + 16, ay + 16, 5 + j * 5, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    } else if (act.type === 'pizzeria') {
+                        const bounce = Math.sin(Date.now() * 0.006) * 4;
+                        ctx.fillStyle = '#ef4444';
+                        ctx.beginPath();
+                        ctx.arc(ax + 16, ay + 12 + bounce, 12, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                        
+                        ctx.font = '12px Arial';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('🍕', ax + 16, ay + 12 + bounce);
+                        ctx.textBaseline = 'alphabetic';
+                    } else if (act.type === 'supermarket') {
+                        const bounce = Math.sin(Date.now() * 0.006 + 1.5) * 4;
+                        ctx.fillStyle = '#f59e0b';
+                        ctx.beginPath();
+                        ctx.arc(ax + 16, ay + 12 + bounce, 12, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                        
+                        ctx.font = '12px Arial';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('🛒', ax + 16, ay + 12 + bounce);
+                        ctx.textBaseline = 'alphabetic';
+                    }
+
+                    const distToPlayer = Math.hypot(gameState.playerPos.x - (act.gridX + 0.5), gameState.playerPos.y - (act.gridY + 0.5));
+                    if (distToPlayer < 1.5) {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = 'bold 8px sans-serif';
+                        ctx.textAlign = 'center';
+                        if (act.type === 'broken_manhole') {
+                            ctx.fillText('SPAZIO: RIPARA', ax + 16, ay - 11);
+                        } else {
+                            ctx.fillText('SPAZIO: ACCORDO', ax + 16, ay - 11);
+                        }
+                    }
+                });
+            }
+
+            // DISEGNO CITTADINI SULLA MAPPA (Se non sono rintanati dentro)
+            citizensList.forEach(c => {
+                if (c.activity === 'inside_building') return;
+
+                const isLeft = (c.targetX < c.x);
+                drawAvatarSprite(ctx, c.x * GRID_SIZE, c.y * GRID_SIZE, 1.8, c.avatar, isLeft ? 'left' : 'right');
+            });
+
+            // DISEGNO SINDACO
+            drawAvatarSprite(ctx, gameState.playerPos.x * GRID_SIZE, gameState.playerPos.y * GRID_SIZE, 2.2, gameState.avatar, playerDirection);
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+            ctx.fillRect(gameState.playerPos.x * GRID_SIZE - 25, gameState.playerPos.y * GRID_SIZE - 25, 50, 12);
+            ctx.fillStyle = '#10b981';
+            ctx.font = 'bold 8px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(gameState.mayorName.substring(0, 10), gameState.playerPos.x * GRID_SIZE, gameState.playerPos.y * GRID_SIZE - 16);
+        }
+
+        function drawTownhallInterior() {
+            const mapSize = 10;
+
+            for (let col = 0; col < mapSize; col++) {
+                for (let row = 0; row < mapSize; row++) {
+                    if (col === 0 || col === mapSize - 1 || row === 0 || row === mapSize - 1) {
+                        ctx.fillStyle = '#1e293b';
+                    } else {
+                        ctx.fillStyle = (col + row) % 2 === 0 ? '#451a03' : '#78350f';
+                    }
+                    ctx.fillRect(col * GRID_SIZE, row * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+                }
+            }
+
+            ctx.fillStyle = '#b91c1c';
+            ctx.fillRect(3 * GRID_SIZE, 3 * GRID_SIZE, 4 * GRID_SIZE, 5 * GRID_SIZE);
+            ctx.fillStyle = '#f59e0b';
+            ctx.strokeRect(3 * GRID_SIZE, 3 * GRID_SIZE, 4 * GRID_SIZE, 5 * GRID_SIZE);
+
+            ctx.fillStyle = '#311005';
+            ctx.fillRect(4.5 * GRID_SIZE, 3.5 * GRID_SIZE, 1 * GRID_SIZE, 1.2 * GRID_SIZE);
+            
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(4.6 * GRID_SIZE, 2.8 * GRID_SIZE, 0.8 * GRID_SIZE, 0.6 * GRID_SIZE);
+            
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(4.8 * GRID_SIZE, 3.8 * GRID_SIZE, 0.4 * GRID_SIZE, 0.3 * GRID_SIZE);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(4.8 * GRID_SIZE, 3.7 * GRID_SIZE, 0.4 * GRID_SIZE, 0.1 * GRID_SIZE);
+
+            ctx.fillStyle = '#5c220f';
+            ctx.fillRect(7.5 * GRID_SIZE, 3.5 * GRID_SIZE, 1.2 * GRID_SIZE, 0.8 * GRID_SIZE);
+            
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(7.7 * GRID_SIZE, 2.9 * GRID_SIZE, 0.8 * GRID_SIZE, 0.5 * GRID_SIZE);
+            
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.arc(8.5 * GRID_SIZE, 3.8 * GRID_SIZE, 6, 0, Math.PI*2);
+            ctx.fill();
+
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(1.8 * GRID_SIZE, 3.5 * GRID_SIZE, 1 * GRID_SIZE, 1 * GRID_SIZE);
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(2.3 * GRID_SIZE, 4 * GRID_SIZE, 5, 0, Math.PI*2);
+            ctx.stroke();
+
+            drawAvatarSprite(ctx, 8.1 * GRID_SIZE, 3.4 * GRID_SIZE, 2, {
+                skin: '#fed7aa',
+                hair: '#7c2d12',
+                jacket: '#ec4899',
+                pants: '#111827'
+            }, 'down');
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 9px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText("Amministrazione (SPAZIO)", 5 * GRID_SIZE, 5.2 * GRID_SIZE);
+            ctx.fillText("Segretaria (SPAZIO)", 8.1 * GRID_SIZE, 5.2 * GRID_SIZE);
+            ctx.fillText("Riscossione Stipendio (SPAZIO)", 2.3 * GRID_SIZE, 5.2 * GRID_SIZE);
+
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(4 * GRID_SIZE, 9 * GRID_SIZE, 2 * GRID_SIZE, 0.8 * GRID_SIZE);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillText("USCITA", 5 * GRID_SIZE, 9.4 * GRID_SIZE);
+
+            drawAvatarSprite(ctx, gameState.playerPos.x * GRID_SIZE, gameState.playerPos.y * GRID_SIZE, 2.2, gameState.avatar, playerDirection);
+        }
+
+        // --- AVVIO E CARICAMENTO GIOCO ---
+        loadGame();
+        createBuildMenu();
+        selectTool('view');
+        initDeviceControls(); // Inizializza i controlli touch dinamici mobile/desktop
+
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
